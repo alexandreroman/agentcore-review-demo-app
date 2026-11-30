@@ -73,6 +73,27 @@ class CustomerControllerTest {
     }
 
     @Test
+    void searchTreatsLikeWildcardsAsPlainText() {
+        assertTrue(customerController.searchCustomers("%zoe%", 0, 20).isEmpty());
+        assertTrue(customerController.searchCustomers("zoe_" + suffix, 0, 20).isEmpty());
+    }
+
+    @Test
+    void searchRejectsTooShortAndTooLongTerms() {
+        var tooShort = assertThrows(ResponseStatusException.class,
+                () -> customerController.searchCustomers("zo", 0, 20));
+        assertEquals(HttpStatus.BAD_REQUEST, tooShort.getStatusCode());
+
+        var blank = assertThrows(ResponseStatusException.class,
+                () -> customerController.searchCustomers("   ", 0, 20));
+        assertEquals(HttpStatus.BAD_REQUEST, blank.getStatusCode());
+
+        var tooLong = assertThrows(ResponseStatusException.class,
+                () -> customerController.searchCustomers("z".repeat(101), 0, 20));
+        assertEquals(HttpStatus.BAD_REQUEST, tooLong.getStatusCode());
+    }
+
+    @Test
     void searchRejectsOutOfRangeSizeAndNegativePage() {
         var tooLarge = assertThrows(ResponseStatusException.class,
                 () -> customerController.searchCustomers("zoe", 0, 101));

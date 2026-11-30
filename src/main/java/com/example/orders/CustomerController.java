@@ -20,6 +20,8 @@ import org.springframework.web.server.ResponseStatusException;
 class CustomerController {
 
     private static final int MAX_PAGE_SIZE = 100;
+    private static final int MIN_TERM_LENGTH = 3;
+    private static final int MAX_TERM_LENGTH = 100;
 
     private final CustomerRepository customerRepository;
     private final OrderRepository orderRepository;
@@ -36,8 +38,9 @@ class CustomerController {
     @Transactional(readOnly = true)
     List<CustomerSummary> searchCustomers(@RequestParam String q, @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
+        var term = searchTerm(q);
         var byName = pageRequest(page, size, Sort.by("name"));
-        return customerRepository.findByNameContainingIgnoreCaseOrEmailContainingIgnoreCase(q, q, byName).stream()
+        return customerRepository.searchByNameOrEmail(term, byName).stream()
                 .map(CustomerSummary::from)
                 .toList();
     }
@@ -54,11 +57,27 @@ class CustomerController {
         var orderIds = orders.stream()
                 .map(Order::getId)
                 .toList();
-        Map<Long, List<OrderLine>> linesByOrderId = orderLineRepository.findByOrderIdIn(orderIds).stream()
-                .collect(Collectors.groupingBy(line -> line.getOrder().getId()));
+        Map<Long, List<OrderLineSummary>> linesByOrderId = orderLineRepository.findSummariesByOrderIdIn(orderIds)
+                .stream()
+                .collect(Collectors.groupingBy(OrderLineSummary::getOrderId));
         return orders.stream()
                 .map(order -> OrderSummary.from(order, linesByOrderId.getOrDefault(order.getId(), List.of())))
                 .toList();
+    }
+
+    /**
+     * Validates the search term and escapes the LIKE wildcards {@code %} and {@code _} (and the escape
+     * character {@code !} itself), so that a term such as {@code %} cannot match every customer.
+     */
+    private static String searchTerm(String q) {
+        var term = q == null ? "" : q.strip();
+        if (term.length() < MIN_TERM_LENGTH || term.length() > MAX_TERM_LENGTH) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "q must be between " + MIN_TERM_LENGTH + " and " + MAX_TERM_LENGTH + " characters");
+        }
+        return term.replace("!", "!!")
+                .replace("%", "!%")
+                .replace("_", "!_");
     }
 
     private static PageRequest pageRequest(int page, int size, Sort sort) {
