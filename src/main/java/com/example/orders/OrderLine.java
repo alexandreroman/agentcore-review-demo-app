@@ -47,6 +47,10 @@ class OrderLine implements PricedLine {
         return id;
     }
 
+    Long getOrderId() {
+        return order == null ? null : order.getId();
+    }
+
     String getProduct() {
         return product;
     }
